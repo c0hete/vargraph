@@ -1,9 +1,8 @@
 """Modelos de datos del grafo."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from typing import Literal
-
 
 NodeKind = Literal["constant", "config", "env_var"]
 

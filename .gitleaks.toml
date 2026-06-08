@@ -1,0 +1,9 @@
+# gitleaks: usa reglas por defecto + permite tests que pueden tener strings largos
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow test fixtures with long strings"
+paths = [
+  '''tests/.*''',
+]

@@ -6,7 +6,6 @@ from pathlib import Path
 
 from .models import Node, NodeKind
 
-
 # DOC_VAR: MARKER_PATTERN
 MARKER_PATTERN = re.compile(r"^\s*#\s*DOC_VAR:\s*([A-Za-z_][A-Za-z0-9_]*)\s*$")
 
@@ -64,7 +63,7 @@ def find_marker_line(lines: list[str], index: int) -> tuple[str, int] | None:
 
 def parse_assignment(line: str) -> tuple[str, str | None, str] | None:
     """Extrae (nombre, tipo, valor) de una línea de asignación. None si no matchea."""
-    for index, pattern in enumerate(ASSIGNMENT_PATTERNS):
+    for _index, pattern in enumerate(ASSIGNMENT_PATTERNS):
         match = pattern.match(line)
         if not match:
             continue
@@ -100,7 +99,7 @@ def scan_file(path: Path, project_root: Path) -> list[Node]:
     lines = text.splitlines()
     nodes: list[Node] = []
 
-    for index, line in enumerate(lines):
+    for index, _line in enumerate(lines):
         marker = find_marker_line(lines, index)
         if marker is None:
             continue

@@ -9,8 +9,40 @@ description = "Variable graph: red de variables marcadas con DOC_VAR para proyec
 requires-python = ">=3.10"
 dependencies = []
 
+[project.optional-dependencies]
+dev = [
+    "pytest>=7",
+    "ruff>=0.1",
+    "bandit>=1.7",
+]
+
 [project.scripts]
 vargraph = "vargraph.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+# --- pytest -----------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra -q"
+
+# --- ruff -------------------------------------------------------------------
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = [
+    "E501",  # line too long (manejado por formatter, no por lint)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]  # asserts OK en tests
+
+# --- bandit -----------------------------------------------------------------
+[tool.bandit]
+exclude_dirs = ["tests", "build", "dist"]
+skips = ["B101"]  # assert usage (OK fuera de prod)

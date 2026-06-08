@@ -7,7 +7,6 @@ from pathlib import Path
 from .models import Edge, Node
 from .scanner import EXCLUDE_DIRS
 
-
 WORD_BOUNDARY = r"\b"
 
 

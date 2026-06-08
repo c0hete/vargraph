@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 from .context import render_context
+from .diff import compute_diff, diff_to_dict, render_diff_text
 from .graph import build_graph, check_drift, graph_exists, load_graph, save_graph
-from .queries import NodeNotFoundError, impact, orphans, query
+from .queries import NodeNotFoundError, orphans, query
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -25,10 +27,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     group.add_argument("--build", action="store_true", help="Construye y persiste el grafo.")
     group.add_argument("--check", action="store_true", help="Verifica que no haya drift.")
     group.add_argument("--sync", action="store_true", help="Reconstruye y persiste el grafo.")
+    group.add_argument("--diff", action="store_true", help="Muestra diff entre grafo persistido y actual.")
     group.add_argument("--query", metavar="NAME", help="Muestra definición y referencias de NAME.")
     group.add_argument("--impact", metavar="NAME", help="Alias de --query (impacto de cambiar NAME).")
     group.add_argument("--orphans", action="store_true", help="Lista variables sin referencias.")
     group.add_argument("--context", action="store_true", help="Genera context pack compacto.")
+    parser.add_argument(
+        "--format",
+        choices=["text", "json"],
+        default="text",
+        help="Formato de salida (aplica a --diff). Default: text.",
+    )
     return parser.parse_args(argv)
 
 
@@ -99,6 +108,21 @@ def cmd_orphans(project_root: Path) -> int:
     return 0
 
 
+def cmd_diff(project_root: Path, output_format: str) -> int:
+    """Compara grafo persistido contra el actual. Salida text o json."""
+    if not graph_exists(project_root):
+        print("ERROR: No existe docs/vargraph.json. Ejecuta --build primero.", file=sys.stderr)
+        return 2
+    persisted = load_graph(project_root)
+    fresh = build_graph(project_root)
+    diff = compute_diff(persisted, fresh)
+    if output_format == "json":
+        print(json.dumps(diff_to_dict(diff), indent=2, ensure_ascii=False))
+    else:
+        print(render_diff_text(diff), end="")
+    return 0
+
+
 def cmd_context(project_root: Path) -> int:
     if not graph_exists(project_root):
         print("ERROR: No existe docs/vargraph.json. Ejecuta --build primero.", file=sys.stderr)
@@ -120,6 +144,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_check(project_root)
     if args.sync:
         return cmd_sync(project_root)
+    if args.diff:
+        return cmd_diff(project_root, args.format)
     if args.query:
         return cmd_query(project_root, args.query)
     if args.impact:

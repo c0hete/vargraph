@@ -10,7 +10,6 @@ from .models import Edge, Graph, Node
 from .resolver import find_references
 from .scanner import scan_project
 
-
 # DOC_VAR: SCHEMA_VERSION
 SCHEMA_VERSION: int = 1
 GRAPH_FILENAME = "vargraph.json"

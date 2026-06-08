@@ -1,4 +1,4 @@
-"""Smoke test: aplica vargraph sobre sí mismo y valida el output."""
+"""Smoke tests: validación básica del grafo sobre el propio vargraph."""
 from __future__ import annotations
 
 import sys
@@ -8,53 +8,42 @@ _SRC = Path(__file__).resolve().parents[1] / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
-from vargraph.graph import build_graph, load_graph, graph_exists  # noqa: E402
+from vargraph.graph import build_graph, graph_exists, load_graph, save_graph  # noqa: E402
 from vargraph.queries import NodeNotFoundError, query  # noqa: E402
 
 
-def main() -> int:
+def test_build_graph_finds_documented_vars() -> None:
     project_root = Path(__file__).resolve().parents[1]
-
-    print("[smoke] Building graph for vargraph itself...")
     graph = build_graph(project_root)
-    print(f"[smoke] {len(graph.nodes)} nodes, {len(graph.edges)} edges")
+    ids = {node.id for node in graph.nodes}
+    assert "MAX_LOOKAHEAD" in ids
+    assert "SCHEMA_VERSION" in ids
+    assert "MARKER_PATTERN" in ids
 
-    expected_ids = {"MAX_LOOKAHEAD", "SCHEMA_VERSION", "MARKER_PATTERN"}
-    found_ids = {node.id for node in graph.nodes}
-    missing = expected_ids - found_ids
-    if missing:
-        print(f"[smoke] FAIL: missing tracked vars: {missing}")
-        return 1
-    print(f"[smoke] All expected vars present: {sorted(expected_ids)}")
 
-    print("[smoke] Querying MAX_LOOKAHEAD...")
+def test_query_existing_node_returns_definition_and_refs() -> None:
+    project_root = Path(__file__).resolve().parents[1]
+    graph = build_graph(project_root)
+    node, refs = query(graph, "MAX_LOOKAHEAD")
+    assert node.id == "MAX_LOOKAHEAD"
+    assert node.value == "3"
+    assert len(refs) > 0
+
+
+def test_query_missing_node_raises_not_found() -> None:
+    project_root = Path(__file__).resolve().parents[1]
+    graph = build_graph(project_root)
     try:
-        node, references = query(graph, "MAX_LOOKAHEAD")
+        query(graph, "DEFINITELY_NOT_A_VAR_xyz")
     except NodeNotFoundError:
-        print("[smoke] FAIL: MAX_LOOKAHEAD not found")
-        return 1
-    print(f"[smoke]   defined_in={node.defined_in}, refs={len(references)}")
-    if not references:
-        print("[smoke] FAIL: MAX_LOOKAHEAD should have references")
-        return 1
+        return
+    raise AssertionError("Should have raised NodeNotFoundError")
 
-    print("[smoke] Persisting and reloading...")
-    from vargraph.graph import save_graph
-    target = save_graph(graph, project_root)
-    print(f"[smoke] saved -> {target}")
-    if not graph_exists(project_root):
-        print("[smoke] FAIL: graph_exists returned False after save")
-        return 1
 
+def test_save_and_reload_preserves_sha() -> None:
+    project_root = Path(__file__).resolve().parents[1]
+    graph = build_graph(project_root)
+    save_graph(graph, project_root)
+    assert graph_exists(project_root)
     reloaded = load_graph(project_root)
-    if reloaded.project_root_sha != graph.project_root_sha:
-        print("[smoke] FAIL: SHA mismatch after reload")
-        return 1
-    print(f"[smoke] reload OK, sha={reloaded.project_root_sha[:12]}...")
-
-    print("[smoke] PASS")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+    assert reloaded.project_root_sha == graph.project_root_sha

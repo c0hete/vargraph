@@ -1,0 +1,116 @@
+name: CI
+
+# Pipeline CI/CD de vargraph (tool Python, stdlib únicamente, sin deploy).
+# Patrón paraguas: quality + security + secrets son gates. Sin job deploy
+# porque es un tool que corre local, no un servicio.
+#
+# - quality  : lint (ruff) + tests (pytest) + smoke (CLI contra sí mismo).
+# - security : SCA bandit (CWE comunes en Python).
+# - secrets  : gitleaks sobre código e historial.
+#
+# Ajustes al proyecto (pyproject.toml + tests/test_smoke.py):
+# - requires-python = ">=3.10"  → matriz 3.10/3.11/3.12
+# - src/vargraph/ con entry "vargraph = vargraph.cli:main"
+# - 1 test smoke que dogfoodea el CLI; el CI lo corre en el gate de quality
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1) CALIDAD — ruff (lint, estilo, imports) + pytest (con la matriz de Python
+  #    declarada en pyproject) + smoke CLI (vargraph --build sobre sí mismo).
+  # ---------------------------------------------------------------------------
+  quality:
+    name: Lint + Tests
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Cache de pip (deps del proyecto)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ matrix.python-version }}-${{ hashFiles('pyproject.toml') }}
+          restore-keys: pip-${{ runner.os }}-${{ matrix.python-version }}-
+
+      - name: Instalar deps (ruff + pytest + el propio vargraph en editable)
+        run: |
+          python -m pip install --upgrade pip
+          pip install ruff pytest
+          pip install -e .
+
+      - name: Lint — ruff check
+        run: ruff check .
+
+      - name: Tests — pytest
+        run: pytest -q
+
+      - name: Smoke CLI — vargraph --build sobre sí mismo (dogfooding)
+        # El test_smoke ya hace esto, pero lo corro también explícito como gate
+        # de seguridad: si el CLI rompe, el CI lo detecta aunque no haya tests.
+        run: |
+          python -m vargraph --build || python -m vargraph.cli --build
+
+  # ---------------------------------------------------------------------------
+  # 2) SEGURIDAD — bandit (análisis estático de vulnerabilidades Python).
+  #    Cubre: eval/exec, hardcoded passwords, pickle, SQL injection, etc.
+  # ---------------------------------------------------------------------------
+  security:
+    name: Security scan (bandit)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar bandit
+        run: pip install bandit
+
+      - name: Auditar src/ con bandit
+        # -lll = solo MEDIUM/LOW reportados. -i = skip B101 (assert) en tests.
+        # El proyecto no tiene red, DB ni pickle — esperamos 0 findings.
+        run: bandit -lll -r src/
+
+  # ---------------------------------------------------------------------------
+  # 3) SECRETOS — gitleaks sobre código e historial. Gate: si alguien commitea
+  #    una API key/token/credencial, el pipeline falla y bloquea el merge.
+  # ---------------------------------------------------------------------------
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (historial completo)
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

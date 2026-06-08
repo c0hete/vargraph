@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vargraph"
+version = "0.1.0"
+description = "Variable graph: red de variables marcadas con DOC_VAR para proyectos Python"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+vargraph = "vargraph.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
